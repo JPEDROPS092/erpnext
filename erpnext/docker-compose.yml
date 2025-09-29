@@ -1,0 +1,180 @@
+services:
+  # Database
+  db:
+    image: mariadb:10.6
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --skip-character-set-client-handshake
+      - --skip-innodb-read-only-compressed # Temporary fix for MariaDB 10.6
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-admin}
+      MYSQL_DATABASE: ${DB_NAME:-erpnext}
+      MYSQL_USER: ${DB_USER:-erpnext}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-erpnext}
+    volumes:
+      - db_data:/var/lib/mysql
+      - ./config/mariadb.cnf:/etc/mysql/conf.d/mariadb.cnf
+    ports:
+      - "3306:3306"
+    networks:
+      - erpnext-network
+
+  # Redis Cache
+  redis_cache:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - redis_cache_data:/data
+    networks:
+      - erpnext-network
+
+  # Redis Queue
+  redis_queue:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - redis_queue_data:/data
+    networks:
+      - erpnext-network
+
+  # ERPNext Application
+  erpnext:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    volumes:
+      - ./sites:/home/frappe/frappe-bench/sites
+      - ./logs:/home/frappe/frappe-bench/logs
+    environment:
+      # Database Configuration
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_NAME: ${DB_NAME:-erpnext}
+      DB_USER: ${DB_USER:-erpnext}
+      DB_PASSWORD: ${DB_PASSWORD:-erpnext}
+      DB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-admin}
+      
+      # Redis Configuration
+      REDIS_CACHE_URL: redis://redis_cache:6379
+      REDIS_QUEUE_URL: redis://redis_queue:6379
+      
+      # Site Configuration
+      SITE_NAME: ${SITE_NAME:-localhost}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin}
+      
+      # Development
+      DEVELOPER_MODE: ${DEVELOPER_MODE:-1}
+    ports:
+      - "8000:8000"
+    depends_on:
+      - db
+      - redis_cache
+      - redis_queue
+    networks:
+      - erpnext-network
+
+  # Background Workers
+  worker_default:
+    image: erpnext_erpnext:latest
+    restart: unless-stopped
+    volumes:
+      - ./sites:/home/frappe/frappe-bench/sites
+      - ./logs:/home/frappe/frappe-bench/logs
+    environment:
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_NAME: ${DB_NAME:-erpnext}
+      DB_USER: ${DB_USER:-erpnext}
+      DB_PASSWORD: ${DB_PASSWORD:-erpnext}
+      DB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-admin}
+      REDIS_CACHE_URL: redis://redis_cache:6379
+      REDIS_QUEUE_URL: redis://redis_queue:6379
+      SITE_NAME: ${SITE_NAME:-localhost}
+      DEVELOPER_MODE: ${DEVELOPER_MODE:-1}
+    depends_on:
+      - erpnext
+    networks:
+      - erpnext-network
+    command: ["worker", "default"]
+
+  worker_short:
+    image: erpnext_erpnext:latest
+    restart: unless-stopped
+    volumes:
+      - ./sites:/home/frappe/frappe-bench/sites
+      - ./logs:/home/frappe/frappe-bench/logs
+    environment:
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_NAME: ${DB_NAME:-erpnext}
+      DB_USER: ${DB_USER:-erpnext}
+      DB_PASSWORD: ${DB_PASSWORD:-erpnext}
+      DB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-admin}
+      REDIS_CACHE_URL: redis://redis_cache:6379
+      REDIS_QUEUE_URL: redis://redis_queue:6379
+      SITE_NAME: ${SITE_NAME:-localhost}
+      DEVELOPER_MODE: ${DEVELOPER_MODE:-1}
+    depends_on:
+      - erpnext
+    networks:
+      - erpnext-network
+    command: ["worker", "short"]
+
+  worker_long:
+    image: erpnext_erpnext:latest
+    restart: unless-stopped
+    volumes:
+      - ./sites:/home/frappe/frappe-bench/sites
+      - ./logs:/home/frappe/frappe-bench/logs
+    environment:
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_NAME: ${DB_NAME:-erpnext}
+      DB_USER: ${DB_USER:-erpnext}
+      DB_PASSWORD: ${DB_PASSWORD:-erpnext}
+      DB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-admin}
+      REDIS_CACHE_URL: redis://redis_cache:6379
+      REDIS_QUEUE_URL: redis://redis_queue:6379
+      SITE_NAME: ${SITE_NAME:-localhost}
+      DEVELOPER_MODE: ${DEVELOPER_MODE:-1}
+    depends_on:
+      - erpnext
+    networks:
+      - erpnext-network
+    command: ["worker", "long"]
+
+  # Scheduler
+  scheduler:
+    image: erpnext_erpnext:latest
+    restart: unless-stopped
+    volumes:
+      - ./sites:/home/frappe/frappe-bench/sites
+      - ./logs:/home/frappe/frappe-bench/logs
+    environment:
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_NAME: ${DB_NAME:-erpnext}
+      DB_USER: ${DB_USER:-erpnext}
+      DB_PASSWORD: ${DB_PASSWORD:-erpnext}
+      DB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-admin}
+      REDIS_CACHE_URL: redis://redis_cache:6379
+      REDIS_QUEUE_URL: redis://redis_queue:6379
+      SITE_NAME: ${SITE_NAME:-localhost}
+      DEVELOPER_MODE: ${DEVELOPER_MODE:-1}
+    depends_on:
+      - erpnext
+    networks:
+      - erpnext-network
+    command: ["schedule"]
+
+volumes:
+  db_data:
+  redis_cache_data:
+  redis_queue_data:
+
+networks:
+  erpnext-network:
+    driver: bridge
